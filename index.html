@@ -1,0 +1,1390 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17191c">
+  <meta name="description" content="Cockpit local de réapprovisionnement AJI Matériaux : analyse stock, propositions et commandes fournisseurs.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>AJI Réappro — Cockpit approvisionnement</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17191c;
+      --ink-2: #292d32;
+      --muted: #68717d;
+      --line: #dfe3e8;
+      --line-strong: #c8ced6;
+      --paper: #ffffff;
+      --canvas: #f2f4f6;
+      --yellow: #ffd400;
+      --yellow-2: #efc700;
+      --green: #16835f;
+      --green-bg: #e6f7f0;
+      --orange: #a65a00;
+      --orange-bg: #fff1db;
+      --red: #b42318;
+      --red-bg: #fee9e7;
+      --blue: #245f9d;
+      --blue-bg: #e8f1fb;
+      --radius: 14px;
+      --shadow: 0 12px 32px rgba(24, 30, 38, .08);
+      --sidebar: 246px;
+    }
+
+    * { box-sizing: border-box; }
+    html { background: var(--canvas); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font: inherit; }
+    button, select, input[type="checkbox"] { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    :focus-visible { outline: 3px solid rgba(36, 95, 157, .35); outline-offset: 2px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .hidden { display: none !important; }
+    .num { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .nowrap { white-space: nowrap; }
+
+    .app-shell { min-height: 100vh; display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+    .sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 30;
+      width: var(--sidebar);
+      display: flex;
+      flex-direction: column;
+      color: #fff;
+      background: var(--ink);
+      border-right: 1px solid #30343a;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; min-height: 78px; padding: 15px 17px; border-bottom: 1px solid #30343a; }
+    .brand-mark { width: 43px; height: 43px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--yellow); color: var(--ink); font-size: 16px; font-weight: 900; letter-spacing: -.03em; }
+    .brand-name { font-size: 14px; font-weight: 800; letter-spacing: .01em; }
+    .brand-sub { margin-top: 2px; color: #9fa7b2; font-size: 11px; font-weight: 650; }
+    .side-label { padding: 20px 18px 8px; color: #777f8a; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .side-nav { display: grid; gap: 4px; padding: 0 10px; }
+    .nav-btn {
+      width: 100%; min-height: 45px; display: flex; align-items: center; gap: 11px;
+      padding: 9px 11px; border: 0; border-radius: 10px; color: #bdc4cd; background: transparent;
+      font-weight: 700; text-align: left; transition: background .15s ease, color .15s ease;
+    }
+    .nav-btn:hover { color: #fff; background: #24272c; }
+    .nav-btn[aria-current="page"] { color: var(--ink); background: var(--yellow); }
+    .nav-icon { width: 24px; height: 24px; display: grid; place-items: center; flex: none; border-radius: 7px; background: rgba(255,255,255,.08); font-size: 11px; font-weight: 900; letter-spacing: .04em; }
+    .nav-btn[aria-current="page"] .nav-icon { background: rgba(23,25,28,.1); }
+    .nav-count { margin-left: auto; min-width: 23px; padding: 2px 6px; border-radius: 999px; background: #363b42; color: #fff; font-size: 11px; font-weight: 800; text-align: center; }
+    .nav-btn[aria-current="page"] .nav-count { background: var(--ink); }
+    .side-foot { margin-top: auto; padding: 15px; border-top: 1px solid #30343a; }
+    .local-status { display: flex; align-items: center; gap: 9px; padding: 10px; border-radius: 10px; background: #22252a; }
+    .status-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #4cc78f; box-shadow: 0 0 0 4px rgba(76,199,143,.12); }
+    .local-status strong { display: block; font-size: 11px; }
+    .local-status small { display: block; margin-top: 1px; color: #8f98a4; font-size: 10px; }
+
+    .main { grid-column: 2; min-width: 0; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20; min-height: 78px; display: flex; align-items: center; gap: 16px;
+      padding: 12px clamp(18px, 3vw, 38px); background: rgba(255,255,255,.94); border-bottom: 1px solid var(--line); backdrop-filter: blur(12px);
+    }
+    .page-title { min-width: 0; flex: 1; }
+    .page-title h1 { margin: 0; font-size: clamp(19px, 2.1vw, 26px); line-height: 1.15; letter-spacing: -.035em; }
+    .page-title p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .sync-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--muted); font-size: 11px; font-weight: 700; }
+    .sync-pill .status-dot { width: 7px; height: 7px; box-shadow: none; }
+
+    .content { width: 100%; max-width: 1660px; margin: 0 auto; padding: clamp(18px, 2.6vw, 34px) clamp(16px, 3vw, 38px) 80px; }
+    .view { display: none; animation: viewIn .18s ease; }
+    .view.active { display: block; }
+    @keyframes viewIn { from { opacity: .25; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    .notice { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; padding: 13px 15px; border: 1px solid #ead06b; border-radius: 12px; background: #fff9df; color: #574700; }
+    .notice-icon { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 7px; background: var(--yellow); color: var(--ink); font-weight: 900; }
+    .notice strong { font-size: 12px; }
+    .notice p { margin: 2px 0 0; font-size: 11px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-bottom: 18px; }
+    .kpi { position: relative; min-height: 126px; overflow: hidden; padding: 17px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: 0 3px 12px rgba(24,30,38,.035); }
+    .kpi::after { content: ""; position: absolute; right: -28px; bottom: -42px; width: 105px; height: 105px; border-radius: 50%; background: var(--kpi-tint, #f1f3f5); }
+    .kpi-head { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .kpi-label { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .kpi-trend { padding: 3px 7px; border-radius: 999px; background: #f0f2f4; color: var(--muted); font-size: 10px; font-weight: 800; }
+    .kpi-value { position: relative; z-index: 1; margin-top: 13px; font-size: clamp(25px, 3vw, 35px); font-weight: 900; line-height: 1; letter-spacing: -.045em; }
+    .kpi-sub { position: relative; z-index: 1; margin-top: 9px; color: var(--muted); font-size: 11px; }
+    .kpi.danger { --kpi-tint: var(--red-bg); }
+    .kpi.warning { --kpi-tint: var(--orange-bg); }
+    .kpi.money { --kpi-tint: var(--yellow); }
+    .kpi.success { --kpi-tint: var(--green-bg); }
+
+    .split { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, .75fr); gap: 16px; align-items: start; }
+    .panel { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: 0 3px 12px rgba(24,30,38,.035); }
+    .panel + .panel { margin-top: 16px; }
+    .panel-head { min-height: 61px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+    .panel-title { min-width: 0; }
+    .panel-title h2, .panel-title h3 { margin: 0; font-size: 14px; letter-spacing: -.01em; }
+    .panel-title p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+    .panel-body { padding: 16px; }
+
+    .btn { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--paper); color: var(--ink); font-weight: 750; text-decoration: none; transition: transform .1s ease, background .15s ease; }
+    .btn:hover { background: #f7f8f9; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { border-color: var(--ink); background: var(--ink); color: #fff; }
+    .btn-primary:hover { background: #2a2e33; }
+    .btn-yellow { border-color: var(--yellow-2); background: var(--yellow); color: var(--ink); }
+    .btn-yellow:hover { background: #f6cd00; }
+    .btn-danger { border-color: #e7b5b1; color: var(--red); background: #fff; }
+    .btn-ghost { border-color: transparent; background: transparent; }
+    .btn-sm { min-height: 32px; padding: 5px 9px; border-radius: 8px; font-size: 11px; }
+    .btn-icon { width: 38px; padding: 0; }
+    .btn b { font-size: 16px; line-height: 1; }
+
+    .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; margin-bottom: 13px; }
+    .field { min-width: 0; display: grid; gap: 5px; }
+    .field.grow { flex: 1 1 250px; }
+    .field label { color: #4f5864; font-size: 10px; font-weight: 800; letter-spacing: .035em; text-transform: uppercase; }
+    .input, .select, .textarea { width: 100%; min-height: 40px; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--ink); }
+    .input:hover, .select:hover, .textarea:hover { border-color: #9ea7b1; }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(36,95,157,.12); outline: 0; }
+    .textarea { min-height: 82px; resize: vertical; }
+    .search-wrap { position: relative; }
+    .search-wrap::before { content: "⌕"; position: absolute; left: 11px; top: 50%; transform: translateY(-52%); color: var(--muted); font-size: 18px; }
+    .search-wrap .input { padding-left: 34px; }
+
+    .segmented { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: #f0f2f4; }
+    .segment { min-height: 31px; padding: 5px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 750; }
+    .segment.active { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(24,30,38,.1); }
+
+    .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 11px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    th { position: sticky; top: 0; z-index: 2; padding: 10px; background: #f5f6f7; border-bottom: 1px solid var(--line); color: #58616d; font-size: 9px; font-weight: 850; letter-spacing: .07em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+    td { padding: 10px; border-bottom: 1px solid #edf0f2; vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #fbfcfc; }
+    tbody tr.selected { background: #fffbed; }
+    .cell-main { max-width: 330px; font-weight: 750; }
+    .cell-main small { display: block; margin-top: 2px; color: var(--muted); font-weight: 500; }
+    .qty-input { width: 74px; min-height: 34px; padding: 5px 7px; border: 1px solid var(--line-strong); border-radius: 8px; text-align: right; font-weight: 800; }
+    .check { width: 18px; height: 18px; accent-color: var(--ink); }
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border-radius: 999px; font-size: 9px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+    .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .badge-danger { color: var(--red); background: var(--red-bg); }
+    .badge-warning { color: var(--orange); background: var(--orange-bg); }
+    .badge-success { color: var(--green); background: var(--green-bg); }
+    .badge-info { color: var(--blue); background: var(--blue-bg); }
+    .badge-neutral { color: #65707d; background: #edf0f2; }
+    .coverage { width: 78px; }
+    .coverage-track { height: 5px; overflow: hidden; border-radius: 999px; background: #e6e9ed; }
+    .coverage-fill { height: 100%; border-radius: inherit; background: var(--green); }
+    .coverage-fill.low { background: var(--red); }
+    .coverage-fill.mid { background: #d57a00; }
+    .coverage small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+    .empty { display: grid; place-items: center; min-height: 220px; padding: 30px; color: var(--muted); text-align: center; }
+    .empty-mark { width: 48px; height: 48px; display: grid; place-items: center; margin: 0 auto 11px; border-radius: 13px; background: #f0f2f4; color: #7b8490; font-size: 22px; font-weight: 900; }
+    .empty strong { display: block; color: var(--ink); }
+    .empty p { max-width: 390px; margin: 5px 0 0; font-size: 11px; }
+
+    .supplier-list, .activity-list, .order-list { display: grid; gap: 9px; }
+    .supplier-card, .activity, .order-card { padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+    .supplier-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center; }
+    .supplier-card strong { display: block; font-size: 12px; }
+    .supplier-card small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .supplier-value { font-weight: 850; text-align: right; }
+    .supplier-value small { font-weight: 500; }
+    .activity { display: grid; grid-template-columns: 31px minmax(0,1fr); gap: 9px; border: 0; border-radius: 0; border-bottom: 1px solid #edf0f2; padding: 9px 0; }
+    .activity:last-child { border-bottom: 0; }
+    .activity-icon { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 9px; background: #f0f2f4; font-size: 10px; font-weight: 900; }
+    .activity strong { display: block; font-size: 11px; }
+    .activity p { margin: 2px 0 0; color: var(--muted); font-size: 10px; }
+    .order-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; padding: 15px; }
+    .order-card h3 { margin: 0; font-size: 13px; }
+    .order-card p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .order-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .order-total { min-width: 130px; text-align: right; }
+    .order-total strong { display: block; font-size: 17px; }
+    .order-total .btn { margin-top: 9px; }
+
+    .sheet-actions { position: sticky; bottom: 16px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 11px 12px; border: 1px solid #33383f; border-radius: 12px; background: rgba(23,25,28,.96); color: #fff; box-shadow: var(--shadow); backdrop-filter: blur(10px); }
+    .sheet-actions strong { display: block; font-size: 12px; }
+    .sheet-actions small { color: #aeb5be; font-size: 10px; }
+    .sheet-actions .buttons { display: flex; gap: 7px; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .form-grid .wide { grid-column: 1 / -1; }
+    .help { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+    .error-text { color: var(--red); font-size: 10px; font-weight: 700; }
+
+    .modal-backdrop { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(10,12,15,.65); }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: min(760px, 100%); max-height: min(86vh, 860px); overflow: auto; border: 1px solid #3c4148; border-radius: 17px; background: #fff; box-shadow: 0 28px 80px rgba(0,0,0,.28); }
+    .modal-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 17px 18px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(10px); }
+    .modal-head h2 { margin: 0; font-size: 17px; }
+    .modal-head p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .modal-body { padding: 18px; }
+    .modal-foot { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 13px 18px; border-top: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(10px); }
+    .dropzone { display: grid; place-items: center; min-height: 190px; padding: 25px; border: 2px dashed #b6bdc6; border-radius: 13px; background: #f8f9fa; text-align: center; transition: border .15s ease, background .15s ease; }
+    .dropzone.drag { border-color: var(--blue); background: var(--blue-bg); }
+    .dropzone strong { display: block; margin-top: 10px; }
+    .dropzone p { max-width: 430px; margin: 5px 0 14px; color: var(--muted); font-size: 11px; }
+    .drop-mark { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 13px; background: var(--yellow); font-size: 19px; font-weight: 900; }
+    .import-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 14px; }
+    .import-stat { padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: #fafbfb; }
+    .import-stat span { display: block; color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+    .import-stat strong { display: block; margin-top: 5px; font-size: 18px; }
+    .steps { display: flex; gap: 7px; margin-bottom: 16px; }
+    .step { height: 5px; flex: 1; border-radius: 999px; background: #e7eaed; }
+    .step.active { background: var(--yellow); }
+
+    .toast-region { position: fixed; right: 18px; bottom: 18px; z-index: 120; width: min(380px, calc(100vw - 36px)); display: grid; gap: 8px; pointer-events: none; }
+    .toast { display: grid; grid-template-columns: 27px minmax(0,1fr); gap: 9px; align-items: start; padding: 12px; border: 1px solid #3b4148; border-radius: 11px; background: #1d2024; color: #fff; box-shadow: var(--shadow); animation: toastIn .2s ease; }
+    .toast-mark { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 8px; background: var(--yellow); color: var(--ink); font-weight: 900; }
+    .toast.error .toast-mark { background: #e6473b; color: #fff; }
+    .toast strong { display: block; font-size: 11px; }
+    .toast p { margin: 2px 0 0; color: #bdc4cc; font-size: 10px; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
+
+    .mobile-nav { display: none; }
+    .mobile-only { display: none; }
+
+    @media (max-width: 1120px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split { grid-template-columns: 1fr; }
+      .side-column { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .side-column .panel + .panel { margin-top: 0; }
+    }
+
+    @media (max-width: 760px) {
+      :root { --sidebar: 0px; }
+      body { font-size: 13px; }
+      .app-shell { display: block; }
+      .sidebar { display: none; }
+      .main { display: block; }
+      .topbar { min-height: 66px; padding: 9px 13px; }
+      .page-title h1 { font-size: 18px; }
+      .page-title p, .sync-pill { display: none; }
+      .top-actions .btn:not(.mobile-keep) { display: none; }
+      .content { padding: 14px 11px 92px; }
+      .notice { padding: 11px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .kpi { min-height: 105px; padding: 13px; border-radius: 12px; }
+      .kpi-value { font-size: 25px; }
+      .kpi-sub { font-size: 9px; }
+      .panel { border-radius: 12px; }
+      .panel-head { min-height: 54px; padding: 11px 12px; }
+      .panel-body { padding: 11px; }
+      .side-column { grid-template-columns: 1fr; }
+      .side-column .panel + .panel { margin-top: 0; }
+      .toolbar { align-items: stretch; }
+      .toolbar > .field, .toolbar > .segmented, .toolbar > .btn { flex: 1 1 150px; }
+      .table-wrap { margin-inline: -11px; border-right: 0; border-left: 0; border-radius: 0; }
+      .desktop-secondary { display: none; }
+      th, td { padding: 9px 8px; }
+      .cell-main { min-width: 210px; }
+      .sheet-actions { bottom: 75px; align-items: stretch; flex-direction: column; }
+      .sheet-actions .buttons { display: grid; grid-template-columns: 1fr 1fr; }
+      .sheet-actions .btn { width: 100%; }
+      .order-card { grid-template-columns: 1fr; }
+      .order-total { text-align: left; }
+      .form-grid { grid-template-columns: 1fr; }
+      .form-grid .wide { grid-column: auto; }
+      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal { width: 100%; max-height: 92vh; border-radius: 17px 17px 0 0; }
+      .import-summary { grid-template-columns: 1fr; }
+      .mobile-only { display: inline-flex; }
+      .mobile-nav { position: fixed; inset: auto 0 0 0; z-index: 50; display: grid; grid-template-columns: repeat(5, 1fr); padding: 5px max(6px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); background: rgba(23,25,28,.97); border-top: 1px solid #3b4046; backdrop-filter: blur(14px); }
+      .mobile-nav .nav-btn { min-height: 55px; display: grid; justify-items: center; gap: 2px; padding: 5px 2px; border-radius: 9px; font-size: 9px; text-align: center; }
+      .mobile-nav .nav-icon { width: 25px; height: 25px; }
+      .mobile-nav .nav-count { position: absolute; margin: -28px 0 0 25px; min-width: 18px; padding: 1px 4px; font-size: 8px; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .sidebar, .topbar, .mobile-nav, .toolbar, .sheet-actions, .notice, .no-print { display: none !important; }
+      .app-shell { display: block; }
+      .main { display: block; }
+      .content { max-width: none; padding: 0; }
+      .view { display: none !important; }
+      .view.active { display: block !important; }
+      .panel { border: 0; box-shadow: none; }
+      .table-wrap { overflow: visible; border: 0; }
+      th { position: static; background: #eee !important; color: #000; }
+      table { font-size: 9pt; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Navigation principale">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">AJI</div>
+        <div><div class="brand-name">Réappro</div><div class="brand-sub">Agence de Bréal</div></div>
+      </div>
+      <div class="side-label">Pilotage</div>
+      <nav class="side-nav" data-nav>
+        <button class="nav-btn" type="button" data-view="cockpit" aria-current="page"><span class="nav-icon">CP</span><span>Cockpit</span></button>
+        <button class="nav-btn" type="button" data-view="propositions"><span class="nav-icon">PR</span><span>Propositions</span><span class="nav-count" data-count="propositions">0</span></button>
+        <button class="nav-btn" type="button" data-view="commandes"><span class="nav-icon">BC</span><span>Commandes</span><span class="nav-count" data-count="commandes">0</span></button>
+        <button class="nav-btn" type="button" data-view="articles"><span class="nav-icon">AR</span><span>Articles</span></button>
+        <button class="nav-btn" type="button" data-view="fournisseurs"><span class="nav-icon">FR</span><span>Fournisseurs</span></button>
+      </nav>
+      <div class="side-label">Données</div>
+      <nav class="side-nav">
+        <button class="nav-btn" type="button" data-action="open-import"><span class="nav-icon">IM</span><span>Importer</span></button>
+        <button class="nav-btn" type="button" data-view="journal"><span class="nav-icon">JL</span><span>Journal</span></button>
+        <button class="nav-btn" type="button" data-view="parametres"><span class="nav-icon">PA</span><span>Paramètres</span></button>
+      </nav>
+      <div class="side-foot">
+        <div class="local-status"><span class="status-dot"></span><div><strong>Données locales</strong><small id="side-save">Initialisation…</small></div></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="page-title"><h1 id="page-heading">Cockpit réapprovisionnement</h1><p id="page-subheading">Les urgences et décisions à traiter aujourd’hui</p></div>
+        <div class="top-actions">
+          <div class="sync-pill"><span class="status-dot"></span><span id="save-status">Sauvegarde locale</span></div>
+          <button class="btn btn-sm" type="button" data-action="backup">Sauvegarde JSON</button>
+          <button class="btn btn-yellow mobile-keep" type="button" data-action="open-import"><b aria-hidden="true">+</b><span class="desktop-secondary">Importer</span></button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="view active" id="view-cockpit" data-title="Cockpit réapprovisionnement" data-subtitle="Les urgences et décisions à traiter aujourd’hui">
+          <div class="notice" id="demo-notice"><div class="notice-icon">i</div><div><strong>Jeu de démonstration actif</strong><p>Les données affichées sont fictives. Importez votre export stock pour travailler sur vos articles réels. TFI/MTX reste la source officielle.</p></div><button class="btn btn-sm btn-yellow" type="button" data-action="open-import">Importer</button></div>
+          <div class="kpi-grid" id="kpi-grid"></div>
+          <div class="split">
+            <div>
+              <section class="panel">
+                <div class="panel-head"><div class="panel-title"><h2>Priorités du jour</h2><p>Articles à risque classés par urgence et valeur</p></div><button class="btn btn-sm" type="button" data-view="propositions">Voir tout</button></div>
+                <div class="panel-body" id="priority-table"></div>
+              </section>
+              <section class="panel">
+                <div class="panel-head"><div class="panel-title"><h2>Commandes en préparation</h2><p>Brouillons créés à partir des propositions validées</p></div><button class="btn btn-sm" type="button" data-view="commandes">Ouvrir</button></div>
+                <div class="panel-body" id="cockpit-orders"></div>
+              </section>
+            </div>
+            <div class="side-column">
+              <section class="panel">
+                <div class="panel-head"><div class="panel-title"><h2>Par fournisseur</h2><p>Montants actuellement proposés</p></div></div>
+                <div class="panel-body"><div class="supplier-list" id="supplier-summary"></div></div>
+              </section>
+              <section class="panel">
+                <div class="panel-head"><div class="panel-title"><h2>Dernières actions</h2><p>Traçabilité locale</p></div><button class="btn btn-sm btn-ghost" type="button" data-view="journal">Journal</button></div>
+                <div class="panel-body"><div class="activity-list" id="activity-summary"></div></div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-propositions" data-title="Propositions de commande" data-subtitle="Contrôler les quantités avant de créer les brouillons fournisseurs">
+          <section class="panel">
+            <div class="panel-head"><div class="panel-title"><h2>Articles à commander</h2><p id="proposal-caption">Calcul en cours…</p></div><div class="segmented" aria-label="Affichage des propositions"><button class="segment active" type="button" data-priority-filter="all">Toutes</button><button class="segment" type="button" data-priority-filter="rupture">Ruptures</button><button class="segment" type="button" data-priority-filter="urgent">Urgentes</button></div></div>
+            <div class="panel-body">
+              <div class="toolbar">
+                <div class="field grow"><label for="proposal-search">Rechercher</label><div class="search-wrap"><input class="input" id="proposal-search" type="search" placeholder="Code, désignation ou fournisseur"></div></div>
+                <div class="field"><label for="proposal-supplier">Fournisseur</label><select class="select" id="proposal-supplier"><option value="">Tous</option></select></div>
+                <div class="field"><label for="proposal-min">Montant mini (€)</label><input class="input num" id="proposal-min" type="number" min="0" step="10" placeholder="0"></div>
+                <button class="btn" type="button" data-action="select-visible">Sélectionner visibles</button>
+              </div>
+              <div id="proposal-table"></div>
+              <div class="sheet-actions" id="proposal-actions"><div><strong id="selection-label">0 article sélectionné</strong><small id="selection-sub">0,00 € de commande proposée</small></div><div class="buttons"><button class="btn btn-sm" type="button" data-action="clear-selection">Effacer</button><button class="btn btn-sm btn-yellow" type="button" data-action="create-orders">Créer les brouillons</button></div></div>
+            </div>
+          </section>
+        </section>
+
+        <section class="view" id="view-commandes" data-title="Commandes fournisseurs" data-subtitle="Brouillons, validations humaines et exports Excel">
+          <section class="panel">
+            <div class="panel-head"><div class="panel-title"><h2>Commandes</h2><p>Une commande n’est jamais envoyée automatiquement</p></div><div><button class="btn btn-sm" type="button" data-action="export-orders">Exporter CSV Excel</button> <button class="btn btn-sm btn-yellow" type="button" data-view="propositions">Nouvelle proposition</button></div></div>
+            <div class="panel-body"><div class="order-list" id="orders-list"></div></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-articles" data-title="Référentiel articles" data-subtitle="Stock, seuils, ventes et conditionnements utilisés par le calcul">
+          <section class="panel">
+            <div class="panel-head"><div class="panel-title"><h2>Articles</h2><p id="article-caption">0 article</p></div><div><button class="btn btn-sm" type="button" data-action="export-articles">Exporter CSV Excel</button> <button class="btn btn-sm btn-yellow" type="button" data-action="new-article">Ajouter</button></div></div>
+            <div class="panel-body"><div class="toolbar"><div class="field grow"><label for="article-search">Rechercher</label><div class="search-wrap"><input class="input" id="article-search" type="search" placeholder="Code, désignation, famille, fournisseur"></div></div><div class="field"><label for="article-status">État</label><select class="select" id="article-status"><option value="">Tous</option><option value="rupture">Rupture</option><option value="urgent">Urgent</option><option value="surveillance">Surveillance</option><option value="ok">OK</option></select></div></div><div id="articles-table"></div></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-fournisseurs" data-title="Fournisseurs et conditions" data-subtitle="Franco, délai habituel et contact de commande">
+          <section class="panel">
+            <div class="panel-head"><div class="panel-title"><h2>Conditions fournisseurs</h2><p id="supplier-caption">0 fournisseur</p></div><button class="btn btn-sm btn-yellow" type="button" data-action="new-supplier">Ajouter</button></div>
+            <div class="panel-body"><div id="suppliers-table"></div></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-journal" data-title="Journal d’activité" data-subtitle="Imports, sauvegardes et décisions sensibles enregistrés localement">
+          <section class="panel">
+            <div class="panel-head"><div class="panel-title"><h2>Traçabilité</h2><p id="journal-caption">0 événement</p></div><button class="btn btn-sm" type="button" data-action="export-journal">Exporter CSV</button></div>
+            <div class="panel-body"><div id="journal-table"></div></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-parametres" data-title="Paramètres et sauvegardes" data-subtitle="Règles locales, restauration contrôlée et informations de version">
+          <div class="split">
+            <section class="panel"><div class="panel-head"><div class="panel-title"><h2>Règles de calcul</h2><p>Modifiables sans toucher au code</p></div></div><div class="panel-body"><form id="settings-form" class="form-grid"><div class="field"><label for="site-name">Nom du site</label><input class="input" id="site-name" name="site" required maxlength="80"></div><div class="field"><label for="horizon-days">Horizon de couverture (jours)</label><input class="input num" id="horizon-days" name="horizonDays" type="number" min="1" max="365" required></div><div class="field"><label for="warning-days">Seuil surveillance (jours)</label><input class="input num" id="warning-days" name="warningDays" type="number" min="1" max="365" required></div><div class="field"><label for="author-name">Utilisateur local</label><input class="input" id="author-name" name="author" maxlength="80"></div><div class="wide"><button class="btn btn-yellow" type="submit">Enregistrer les paramètres</button></div></form></div></section>
+            <div class="side-column">
+              <section class="panel"><div class="panel-head"><div class="panel-title"><h2>Sauvegarde</h2><p>Fichier JSON versionné et contrôlé</p></div></div><div class="panel-body"><div class="form-grid"><button class="btn btn-primary" type="button" data-action="backup">Télécharger la sauvegarde</button><label class="btn" for="restore-file">Restaurer un JSON</label><input class="sr-only" id="restore-file" type="file" accept="application/json,.json"><button class="btn btn-danger wide" type="button" data-action="reset-demo">Réinitialiser la démonstration</button></div><p class="help">Une sauvegarde automatique est proposée avant toute restauration ou import validé.</p></div></section>
+              <section class="panel"><div class="panel-head"><div class="panel-title"><h2>À propos</h2><p>Socle autonome sans dépendance externe</p></div></div><div class="panel-body"><p><strong>AJI Réappro V1.0.0</strong></p><p class="muted">Données enregistrées dans IndexedDB sur cet appareil. Aucun envoi réseau. ERP TFI/MTX = vérité officielle.</p><p class="muted">Formats importés : CSV, JSON et XLSX simple. Export : CSV UTF-8 compatible Excel et JSON.</p></div></section>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Navigation mobile" data-nav>
+    <button class="nav-btn" type="button" data-view="cockpit" aria-current="page"><span class="nav-icon">CP</span><span>Cockpit</span></button>
+    <button class="nav-btn" type="button" data-view="propositions"><span class="nav-icon">PR</span><span>Propositions</span><span class="nav-count" data-count="propositions">0</span></button>
+    <button class="nav-btn" type="button" data-view="commandes"><span class="nav-icon">BC</span><span>Commandes</span><span class="nav-count" data-count="commandes">0</span></button>
+    <button class="nav-btn" type="button" data-view="articles"><span class="nav-icon">AR</span><span>Articles</span></button>
+    <button class="nav-btn" type="button" data-action="open-import"><span class="nav-icon">IM</span><span>Importer</span></button>
+  </nav>
+
+  <div class="modal-backdrop" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div class="modal">
+      <div class="modal-head"><div><h2 id="import-title">Importer les données articles</h2><p>Prévisualisation et contrôle avant remplacement du référentiel</p></div><button class="btn btn-icon" type="button" data-close-modal aria-label="Fermer">×</button></div>
+      <div class="modal-body"><div class="steps"><span class="step active"></span><span class="step"></span><span class="step"></span></div><div id="import-content"></div></div>
+      <div class="modal-foot" id="import-foot"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+    <div class="modal">
+      <div class="modal-head"><div><h2 id="edit-title">Modifier</h2><p id="edit-subtitle">Contrôlez les données avant enregistrement</p></div><button class="btn btn-icon" type="button" data-close-modal aria-label="Fermer">×</button></div>
+      <form id="edit-form"><div class="modal-body" id="edit-content"></div><div class="modal-foot"><button class="btn" type="button" data-close-modal>Annuler</button><button class="btn btn-yellow" type="submit">Enregistrer</button></div></form>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toasts" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    "use strict";
+
+    const APP_VERSION = "1.0.0";
+    const SCHEMA_VERSION = 1;
+    const DB_NAME = "aji-reappro";
+    const DB_STORE = "app";
+    const DB_KEY = "state";
+
+    const DEMO_ARTICLES = [
+      { code: "PLA-BA13-250", designation: "Plaque de plâtre BA13 2500 x 1200", family: "Plâtrerie", supplier: "PLACOPLATRE", stock: 0, min: 42, max: 120, sales30: 168, openOrders: 24, leadTime: 4, pack: 50, price: 8.42, location: "03-01-01" },
+      { code: "ISO-LV-100", designation: "Laine de verre 100 mm R 2,50", family: "Isolation", supplier: "ISOVER", stock: 18, min: 28, max: 72, sales30: 92, openOrders: 0, leadTime: 5, pack: 8, price: 31.60, location: "04-03-02" },
+      { code: "CIM-CEMII-35", designation: "Ciment CEM II 32,5 sac 35 kg", family: "Ciments", supplier: "EQIOM", stock: 14, min: 56, max: 140, sales30: 181, openOrders: 35, leadTime: 3, pack: 35, price: 7.18, location: "18-02-01" },
+      { code: "MOB-M48-300", designation: "Montant M48 longueur 3,00 m", family: "Ossature métallique", supplier: "SINIAT", stock: 26, min: 60, max: 160, sales30: 214, openOrders: 0, leadTime: 5, pack: 10, price: 3.14, location: "07-02-02" },
+      { code: "RAI-R48-300", designation: "Rail R48 longueur 3,00 m", family: "Ossature métallique", supplier: "SINIAT", stock: 54, min: 48, max: 130, sales30: 143, openOrders: 0, leadTime: 5, pack: 10, price: 2.26, location: "07-01-01" },
+      { code: "BOI-63X175-4", designation: "Madrier traité classe 2 63 x 175 - 4 m", family: "Bois de charpente", supplier: "PIVETEAUBOIS", stock: 9, min: 12, max: 30, sales30: 24, openOrders: 0, leadTime: 8, pack: 1, price: 28.90, location: "12-04-01" },
+      { code: "TER-PIN-28", designation: "Lame terrasse pin classe 4 - 28 x 145", family: "Terrasse", supplier: "PIVETEAUBOIS", stock: 84, min: 90, max: 240, sales30: 198, openOrders: 0, leadTime: 10, pack: 5, price: 11.74, location: "28-01-01" },
+      { code: "COL-C2S-25", designation: "Mortier-colle C2S gris sac 25 kg", family: "Carrelage", supplier: "PAREXLANKO", stock: 31, min: 24, max: 72, sales30: 69, openOrders: 0, leadTime: 4, pack: 48, price: 12.25, location: "21-02-01" },
+      { code: "END-MON-25", designation: "Enduit monocouche blanc 25 kg", family: "Façade", supplier: "PAREXLANKO", stock: 11, min: 20, max: 60, sales30: 58, openOrders: 0, leadTime: 6, pack: 48, price: 14.85, location: "20-01-02" },
+      { code: "BLO-B20", designation: "Bloc béton creux B40 20 x 20 x 50", family: "Gros œuvre", supplier: "PERIN", stock: 332, min: 260, max: 650, sales30: 590, openOrders: 0, leadTime: 3, pack: 70, price: 1.72, location: "17-03-01" },
+      { code: "TUI-RES-10", designation: "Tuile terre cuite rouge nuancé - 10/m²", family: "Couverture", supplier: "EDILIANS", stock: 46, min: 120, max: 400, sales30: 285, openOrders: 160, leadTime: 9, pack: 240, price: 1.84, location: "24-02-01" },
+      { code: "SAB-0/4-VRAC", designation: "Sable 0/4 en vrac - tonne", family: "Agrégats", supplier: "CARRIERES DE L'OUEST", stock: 8.4, min: 10, max: 28, sales30: 31.5, openOrders: 12, leadTime: 2, pack: 1, price: 24.50, location: "18-06-01" },
+      { code: "DRA-100-50", designation: "Drain routier PVC Ø100 - barre 6 m", family: "Assainissement", supplier: "NICOLL", stock: 2, min: 8, max: 24, sales30: 17, openOrders: 0, leadTime: 6, pack: 5, price: 24.30, location: "15-03-02" },
+      { code: "VIS-PLA-35", designation: "Vis plaque de plâtre 3,5 x 35 - boîte 1000", family: "Fixations", supplier: "SINIAT", stock: 23, min: 18, max: 54, sales30: 42, openOrders: 0, leadTime: 5, pack: 12, price: 13.55, location: "07-05-03" }
+    ];
+
+    const DEMO_SUPPLIERS = [
+      { id: "PLACOPLATRE", name: "PLACOPLATRE", email: "", contact: "", franco: 2500, leadTime: 4, note: "Commande par portail fournisseur" },
+      { id: "ISOVER", name: "ISOVER", email: "", contact: "", franco: 1800, leadTime: 5, note: "Regrouper avec Placo si tournée disponible" },
+      { id: "EQIOM", name: "EQIOM", email: "", contact: "", franco: 900, leadTime: 3, note: "Palette complète privilégiée" },
+      { id: "SINIAT", name: "SINIAT", email: "", contact: "", franco: 1500, leadTime: 5, note: "Vérifier disponibilité ossatures" },
+      { id: "PIVETEAUBOIS", name: "PIVETEAUBOIS", email: "", contact: "", franco: 2200, leadTime: 8, note: "Délai variable en saison terrasse" },
+      { id: "PAREXLANKO", name: "PAREXLANKO", email: "", contact: "", franco: 1200, leadTime: 5, note: "Panachage palettes à contrôler" },
+      { id: "PERIN", name: "PERIN", email: "", contact: "", franco: 750, leadTime: 3, note: "Livraison camion complet" },
+      { id: "EDILIANS", name: "EDILIANS", email: "", contact: "", franco: 1900, leadTime: 9, note: "Contrôler teinte et lot" },
+      { id: "CARRIERES DE L'OUEST", name: "CARRIERES DE L'OUEST", email: "", contact: "", franco: 0, leadTime: 2, note: "Affrètement vrac" },
+      { id: "NICOLL", name: "NICOLL", email: "", contact: "", franco: 1000, leadTime: 6, note: "Vérifier groupage réseau" }
+    ];
+
+    const UI = {
+      view: "cockpit",
+      proposalSearch: "",
+      proposalSupplier: "",
+      proposalMin: 0,
+      priorityFilter: "all",
+      articleSearch: "",
+      articleStatus: "",
+      import: { step: 1, file: null, rows: [], valid: [], errors: [], headers: [], mode: "replace" },
+      edit: null,
+      db: null,
+      saveTimer: null
+    };
+
+    let state = createDemoState();
+
+    function createDemoState() {
+      const now = new Date().toISOString();
+      return {
+        schemaVersion: SCHEMA_VERSION,
+        appVersion: APP_VERSION,
+        updatedAt: now,
+        demo: true,
+        settings: { site: "Agence de Bréal", horizonDays: 21, warningDays: 7, author: "Chef d'agence" },
+        articles: DEMO_ARTICLES.map(normalizeArticle),
+        suppliers: DEMO_SUPPLIERS.map(normalizeSupplier),
+        orders: [],
+        selection: {},
+        proposalOverrides: {},
+        journal: [
+          { id: uid("LOG"), at: now, user: "Système", action: "Initialisation", module: "Application", detail: "Jeu de démonstration chargé", status: "Succès" }
+        ],
+        rollback: null
+      };
+    }
+
+    function normalizeState(input) {
+      if (!input || typeof input !== "object") throw new Error("Sauvegarde illisible");
+      const base = createDemoState();
+      return {
+        ...base,
+        ...input,
+        schemaVersion: SCHEMA_VERSION,
+        appVersion: APP_VERSION,
+        settings: { ...base.settings, ...(input.settings || {}) },
+        articles: Array.isArray(input.articles) ? input.articles.map(normalizeArticle) : [],
+        suppliers: Array.isArray(input.suppliers) ? input.suppliers.map(normalizeSupplier) : [],
+        orders: Array.isArray(input.orders) ? input.orders.map(normalizeOrder) : [],
+        selection: input.selection && typeof input.selection === "object" ? input.selection : {},
+        proposalOverrides: input.proposalOverrides && typeof input.proposalOverrides === "object" ? input.proposalOverrides : {},
+        journal: Array.isArray(input.journal) ? input.journal.slice(0, 1500) : []
+      };
+    }
+
+    function normalizeArticle(row = {}) {
+      const supplier = cleanText(row.supplier || row.fournisseur || "NON RENSEIGNÉ").toUpperCase();
+      return {
+        code: cleanText(row.code || row.reference || row.ref || row.sku),
+        designation: cleanText(row.designation || row.libelle || row.label),
+        family: cleanText(row.family || row.famille),
+        supplier,
+        stock: nonNegative(row.stock),
+        min: nonNegative(row.min ?? row.minimum ?? row.stockMini),
+        max: nonNegative(row.max ?? row.maximum ?? row.stockMax),
+        sales30: nonNegative(row.sales30 ?? row.ventes30 ?? row.conso30),
+        openOrders: nonNegative(row.openOrders ?? row.commandes ?? row.enCommande),
+        leadTime: positive(row.leadTime ?? row.delai, 5),
+        pack: positive(row.pack ?? row.colisage ?? row.conditionnement, 1),
+        price: nonNegative(row.price ?? row.prix ?? row.prixAchat),
+        location: cleanText(row.location || row.localisation || row.adresse)
+      };
+    }
+
+    function normalizeSupplier(row = {}) {
+      const name = cleanText(row.name || row.nom || row.supplier || row.fournisseur).toUpperCase();
+      return {
+        id: cleanText(row.id || name) || uid("FOU"),
+        name,
+        email: cleanText(row.email),
+        contact: cleanText(row.contact),
+        franco: nonNegative(row.franco),
+        leadTime: positive(row.leadTime ?? row.delai, 5),
+        note: cleanText(row.note || row.commentaire)
+      };
+    }
+
+    function normalizeOrder(order = {}) {
+      return {
+        id: cleanText(order.id) || uid("BC"),
+        supplier: cleanText(order.supplier || order.fournisseur).toUpperCase(),
+        createdAt: order.createdAt || new Date().toISOString(),
+        status: ["Brouillon", "Validée", "Annulée"].includes(order.status) ? order.status : "Brouillon",
+        user: cleanText(order.user),
+        lines: Array.isArray(order.lines) ? order.lines.map(line => ({
+          code: cleanText(line.code), designation: cleanText(line.designation), qty: nonNegative(line.qty),
+          price: nonNegative(line.price), amount: nonNegative(line.amount ?? (toNumber(line.qty) * toNumber(line.price)))
+        })) : []
+      };
+    }
+
+    function cleanText(value) { return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim(); }
+    function toNumber(value) {
+      if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+      const normalized = String(value ?? "").replace(/\u00a0/g, "").replace(/\s/g, "").replace(/€/g, "").replace(",", ".");
+      const result = Number(normalized);
+      return Number.isFinite(result) ? result : 0;
+    }
+    function nonNegative(value) { return Math.max(0, toNumber(value)); }
+    function positive(value, fallback = 1) { const number = toNumber(value); return number > 0 ? number : fallback; }
+    function uid(prefix = "ID") { return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`; }
+    function esc(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[char]); }
+    function attr(value) { return esc(value); }
+    function euro(value) { return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: 2 }).format(toNumber(value)); }
+    function number(value, digits = 0) { return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: digits }).format(toNumber(value)); }
+    function dateTime(value) { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date); }
+    function sum(items, getter) { return items.reduce((total, item) => total + getter(item), 0); }
+    function plural(count, one, many = `${one}s`) { return `${number(count)} ${count > 1 ? many : one}`; }
+
+    function openDb() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) return reject(new Error("IndexedDB indisponible"));
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains(DB_STORE)) request.result.createObjectStore(DB_STORE);
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Ouverture IndexedDB impossible"));
+      });
+    }
+
+    function dbGet(key) {
+      return new Promise((resolve, reject) => {
+        const tx = UI.db.transaction(DB_STORE, "readonly");
+        const request = tx.objectStore(DB_STORE).get(key);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    function dbPut(key, value) {
+      return new Promise((resolve, reject) => {
+        const tx = UI.db.transaction(DB_STORE, "readwrite");
+        tx.objectStore(DB_STORE).put(value, key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function queueSave() {
+      state.updatedAt = new Date().toISOString();
+      document.getElementById("save-status").textContent = "Sauvegarde…";
+      clearTimeout(UI.saveTimer);
+      UI.saveTimer = setTimeout(async () => {
+        try {
+          if (UI.db) await dbPut(DB_KEY, state);
+          const label = `Sauvé à ${new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date())}`;
+          document.getElementById("save-status").textContent = label;
+          document.getElementById("side-save").textContent = label;
+        } catch (error) {
+          document.getElementById("save-status").textContent = "Échec sauvegarde";
+          toast("Sauvegarde impossible", error.message, "error");
+        }
+      }, 220);
+    }
+
+    function logAction(action, module, detail, status = "Succès") {
+      state.journal.unshift({ id: uid("LOG"), at: new Date().toISOString(), user: state.settings.author || "Utilisateur local", action, module, detail: cleanText(detail), status });
+      state.journal = state.journal.slice(0, 1500);
+    }
+
+    function computeArticle(article) {
+      const daily = article.sales30 / 30;
+      const available = article.stock + article.openOrders;
+      const coverage = daily > 0 ? available / daily : Infinity;
+      const fallbackTarget = Math.ceil(daily * (article.leadTime + state.settings.horizonDays));
+      const target = Math.max(article.max, fallbackTarget, article.min);
+      const rawNeed = Math.max(0, target - available);
+      const suggested = rawNeed > 0 ? Math.ceil(rawNeed / article.pack) * article.pack : 0;
+      let priority = "ok";
+      if (article.stock <= 0 && daily > 0) priority = "rupture";
+      else if (available <= article.min || coverage <= article.leadTime) priority = "urgent";
+      else if (available <= article.min * 1.15 || coverage <= article.leadTime + state.settings.warningDays) priority = "surveillance";
+      const overridden = Object.prototype.hasOwnProperty.call(state.proposalOverrides, article.code) ? nonNegative(state.proposalOverrides[article.code]) : suggested;
+      return { ...article, daily, available, coverage, target, suggested, orderQty: overridden, priority, amount: overridden * article.price };
+    }
+
+    function computedArticles() { return state.articles.map(computeArticle); }
+    function proposals() {
+      const rank = { rupture: 0, urgent: 1, surveillance: 2, ok: 3 };
+      return computedArticles().filter(item => item.priority !== "ok" && item.orderQty > 0).sort((a, b) => rank[a.priority] - rank[b.priority] || b.amount - a.amount || a.designation.localeCompare(b.designation, "fr"));
+    }
+
+    function filteredProposals() {
+      const query = normalizeKey(UI.proposalSearch);
+      return proposals().filter(item => {
+        const haystack = normalizeKey(`${item.code} ${item.designation} ${item.supplier}`);
+        return (!query || haystack.includes(query)) && (!UI.proposalSupplier || item.supplier === UI.proposalSupplier) && (!UI.proposalMin || item.amount >= UI.proposalMin) && (UI.priorityFilter === "all" || item.priority === UI.priorityFilter);
+      });
+    }
+
+    function priorityBadge(priority) {
+      const map = {
+        rupture: ["Rupture", "badge-danger"], urgent: ["Urgent", "badge-warning"],
+        surveillance: ["Surveillance", "badge-info"], ok: ["OK", "badge-success"]
+      };
+      const [label, klass] = map[priority] || [priority, "badge-neutral"];
+      return `<span class="badge ${klass}">${esc(label)}</span>`;
+    }
+
+    function statusBadge(status) {
+      const klass = status === "Validée" ? "badge-success" : status === "Annulée" ? "badge-danger" : "badge-warning";
+      return `<span class="badge ${klass}">${esc(status)}</span>`;
+    }
+
+    function coverageCell(item) {
+      if (!Number.isFinite(item.coverage)) return `<div class="coverage"><small>Sans ventes</small></div>`;
+      const max = Math.max(30, item.leadTime + state.settings.warningDays);
+      const percent = Math.min(100, Math.max(3, item.coverage / max * 100));
+      const klass = item.coverage <= item.leadTime ? "low" : item.coverage <= item.leadTime + state.settings.warningDays ? "mid" : "";
+      return `<div class="coverage"><div class="coverage-track"><div class="coverage-fill ${klass}" style="width:${percent.toFixed(1)}%"></div></div><small>${number(item.coverage, 1)} jours</small></div>`;
+    }
+
+    function renderAll() {
+      renderCounts();
+      renderCockpit();
+      renderProposals();
+      renderOrders();
+      renderArticles();
+      renderSuppliers();
+      renderJournal();
+      renderSettings();
+      document.getElementById("demo-notice").classList.toggle("hidden", !state.demo);
+    }
+
+    function renderCounts() {
+      const props = proposals();
+      document.querySelectorAll('[data-count="propositions"]').forEach(node => node.textContent = props.length);
+      document.querySelectorAll('[data-count="commandes"]').forEach(node => node.textContent = state.orders.filter(order => order.status !== "Annulée").length);
+    }
+
+    function renderCockpit() {
+      const items = computedArticles();
+      const props = proposals();
+      const ruptures = items.filter(item => item.priority === "rupture").length;
+      const urgents = items.filter(item => item.priority === "urgent").length;
+      const amount = sum(props, item => item.amount);
+      const ordered = sum(state.orders.filter(order => order.status !== "Annulée"), order => sum(order.lines, line => line.amount));
+      document.getElementById("kpi-grid").innerHTML = `
+        <article class="kpi danger"><div class="kpi-head"><span class="kpi-label">Ruptures</span><span class="kpi-trend">à traiter</span></div><div class="kpi-value num">${ruptures}</div><div class="kpi-sub">stock nul avec ventes récentes</div></article>
+        <article class="kpi warning"><div class="kpi-head"><span class="kpi-label">Urgences</span><span class="kpi-trend">sous seuil</span></div><div class="kpi-value num">${urgents}</div><div class="kpi-sub">disponible sous mini ou délai</div></article>
+        <article class="kpi money"><div class="kpi-head"><span class="kpi-label">Proposé</span><span class="kpi-trend">hors franco</span></div><div class="kpi-value num">${euro(amount)}</div><div class="kpi-sub">${plural(props.length, "ligne")} à contrôler</div></article>
+        <article class="kpi success"><div class="kpi-head"><span class="kpi-label">Brouillons</span><span class="kpi-trend">non envoyés</span></div><div class="kpi-value num">${euro(ordered)}</div><div class="kpi-sub">${plural(state.orders.filter(order => order.status !== "Annulée").length, "commande")}</div></article>`;
+
+      document.getElementById("priority-table").innerHTML = proposalTable(props.slice(0, 7), { compact: true });
+
+      const bySupplier = Object.values(props.reduce((acc, item) => {
+        acc[item.supplier] ||= { name: item.supplier, amount: 0, lines: 0 };
+        acc[item.supplier].amount += item.amount; acc[item.supplier].lines += 1; return acc;
+      }, {})).sort((a, b) => b.amount - a.amount).slice(0, 6);
+      document.getElementById("supplier-summary").innerHTML = bySupplier.length ? bySupplier.map(item => {
+        const supplier = state.suppliers.find(row => row.name === item.name);
+        const franco = supplier?.franco || 0;
+        const missing = Math.max(0, franco - item.amount);
+        return `<div class="supplier-card"><div><strong>${esc(item.name)}</strong><small>${plural(item.lines, "ligne")} · ${franco ? (missing > 0 ? `${euro(missing)} avant franco` : "franco atteint") : "franco non renseigné"}</small></div><div class="supplier-value num">${euro(item.amount)}</div></div>`;
+      }).join("") : emptyState("Aucune proposition", "Les fournisseurs apparaîtront lorsque des articles devront être commandés.");
+
+      document.getElementById("activity-summary").innerHTML = state.journal.slice(0, 6).map(item => `<div class="activity"><div class="activity-icon">${esc(item.action.slice(0,2).toUpperCase())}</div><div><strong>${esc(item.action)}</strong><p>${esc(item.detail)} · ${dateTime(item.at)}</p></div></div>`).join("") || emptyState("Journal vide", "Les opérations sensibles seront affichées ici.");
+
+      renderCockpitOrders();
+    }
+
+    function proposalTable(items, options = {}) {
+      if (!items.length) return emptyState("Aucune ligne à afficher", "Adaptez les filtres ou importez un référentiel plus récent.");
+      const selectable = !options.compact;
+      return `<div class="table-wrap"><table><thead><tr>${selectable ? '<th><span class="sr-only">Sélection</span></th>' : ''}<th>Article</th><th>Priorité</th><th class="desktop-secondary">Stock + arrivage</th><th>Couverture</th><th>Proposé</th><th>Montant</th></tr></thead><tbody>${items.map(item => {
+        const selected = Boolean(state.selection[item.code]);
+        return `<tr class="${selected ? "selected" : ""}">${selectable ? `<td><input class="check" type="checkbox" data-select-code="${attr(item.code)}" aria-label="Sélectionner ${attr(item.designation)}" ${selected ? "checked" : ""}></td>` : ""}<td><div class="cell-main">${esc(item.designation)}<small>${esc(item.code)} · ${esc(item.supplier)}</small></div></td><td>${priorityBadge(item.priority)}</td><td class="desktop-secondary num">${number(item.stock, 1)} + ${number(item.openOrders, 1)}</td><td>${coverageCell(item)}</td><td>${selectable ? `<input class="qty-input num" type="number" min="0" step="${attr(item.pack)}" value="${attr(item.orderQty)}" data-qty-code="${attr(item.code)}" aria-label="Quantité proposée pour ${attr(item.designation)}">` : `<strong class="num">${number(item.orderQty, 1)}</strong><small class="muted"> / colis ${number(item.pack, 1)}</small>`}</td><td class="nowrap num"><strong>${euro(item.amount)}</strong></td></tr>`;
+      }).join("")}</tbody></table></div>`;
+    }
+
+    function renderProposals() {
+      const all = proposals();
+      const visible = filteredProposals();
+      document.getElementById("proposal-caption").textContent = `${plural(visible.length, "ligne")} affichée sur ${all.length}`;
+      document.getElementById("proposal-table").innerHTML = proposalTable(visible);
+      const supplierSelect = document.getElementById("proposal-supplier");
+      const value = UI.proposalSupplier;
+      const names = [...new Set(all.map(item => item.supplier))].sort((a, b) => a.localeCompare(b, "fr"));
+      supplierSelect.innerHTML = `<option value="">Tous</option>${names.map(name => `<option value="${attr(name)}">${esc(name)}</option>`).join("")}`;
+      supplierSelect.value = value;
+      document.querySelectorAll("[data-priority-filter]").forEach(button => button.classList.toggle("active", button.dataset.priorityFilter === UI.priorityFilter));
+      updateSelectionBar();
+    }
+
+    function updateSelectionBar() {
+      const selectedItems = proposals().filter(item => state.selection[item.code]);
+      const amount = sum(selectedItems, item => item.amount);
+      document.getElementById("selection-label").textContent = plural(selectedItems.length, "article") + " sélectionné" + (selectedItems.length > 1 ? "s" : "");
+      document.getElementById("selection-sub").textContent = `${euro(amount)} de commande proposée`;
+      document.querySelector('[data-action="create-orders"]').disabled = selectedItems.length === 0;
+    }
+
+    function renderCockpitOrders() {
+      const active = state.orders.filter(order => order.status !== "Annulée").slice(0, 4);
+      document.getElementById("cockpit-orders").innerHTML = active.length ? `<div class="order-list">${active.map(orderCard).join("")}</div>` : emptyState("Aucun brouillon", "Sélectionnez des propositions puis créez les commandes fournisseurs.");
+    }
+
+    function renderOrders() {
+      const orders = state.orders.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      document.getElementById("orders-list").innerHTML = orders.length ? orders.map(orderCard).join("") : emptyState("Aucune commande", "Les brouillons validés depuis les propositions apparaîtront ici.");
+    }
+
+    function orderCard(order) {
+      const total = sum(order.lines, line => line.amount);
+      const actions = order.status === "Brouillon" ? `<button class="btn btn-sm btn-yellow" type="button" data-action="validate-order" data-order-id="${attr(order.id)}">Valider</button>` : "";
+      const cancel = order.status !== "Annulée" ? `<button class="btn btn-sm btn-danger" type="button" data-action="cancel-order" data-order-id="${attr(order.id)}">Annuler</button>` : "";
+      return `<article class="order-card"><div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3>${esc(order.id)} · ${esc(order.supplier)}</h3>${statusBadge(order.status)}</div><p>Créée le ${dateTime(order.createdAt)} par ${esc(order.user || "Utilisateur local")}</p><div class="order-meta"><span class="badge badge-neutral">${plural(order.lines.length, "ligne")}</span><span class="badge badge-neutral">Validation humaine</span></div></div><div class="order-total"><strong class="num">${euro(total)}</strong><div>${actions} <button class="btn btn-sm" type="button" data-action="export-order" data-order-id="${attr(order.id)}">CSV</button> ${cancel}</div></div></article>`;
+    }
+
+    function renderArticles() {
+      const query = normalizeKey(UI.articleSearch);
+      const items = computedArticles().filter(item => {
+        const haystack = normalizeKey(`${item.code} ${item.designation} ${item.family} ${item.supplier}`);
+        return (!query || haystack.includes(query)) && (!UI.articleStatus || item.priority === UI.articleStatus);
+      });
+      document.getElementById("article-caption").textContent = `${plural(items.length, "article")} affiché sur ${state.articles.length}`;
+      document.getElementById("articles-table").innerHTML = items.length ? `<div class="table-wrap"><table><thead><tr><th>Article</th><th>État</th><th>Stock</th><th>Mini / Maxi</th><th class="desktop-secondary">Ventes 30 j</th><th>En commande</th><th>Action</th></tr></thead><tbody>${items.map(item => `<tr><td><div class="cell-main">${esc(item.designation)}<small>${esc(item.code)} · ${esc(item.family || "Sans famille")} · ${esc(item.supplier)}</small></div></td><td>${priorityBadge(item.priority)}</td><td class="num">${number(item.stock, 2)}</td><td class="num">${number(item.min, 1)} / ${number(item.max, 1)}</td><td class="desktop-secondary num">${number(item.sales30, 1)}</td><td class="num">${number(item.openOrders, 1)}</td><td><button class="btn btn-sm" type="button" data-action="edit-article" data-code="${attr(item.code)}">Modifier</button></td></tr>`).join("")}</tbody></table></div>` : emptyState("Aucun article", "Adaptez vos filtres ou ajoutez un article.");
+    }
+
+    function renderSuppliers() {
+      const suppliers = state.suppliers.slice().sort((a, b) => a.name.localeCompare(b.name, "fr"));
+      document.getElementById("supplier-caption").textContent = plural(suppliers.length, "fournisseur");
+      document.getElementById("suppliers-table").innerHTML = suppliers.length ? `<div class="table-wrap"><table><thead><tr><th>Fournisseur</th><th>Franco</th><th>Délai</th><th class="desktop-secondary">Contact</th><th class="desktop-secondary">Note</th><th>Action</th></tr></thead><tbody>${suppliers.map(item => `<tr><td><div class="cell-main">${esc(item.name)}<small>${esc(item.email || "Email non renseigné")}</small></div></td><td class="num">${item.franco ? euro(item.franco) : "—"}</td><td class="num">${number(item.leadTime)} j</td><td class="desktop-secondary">${esc(item.contact || "—")}</td><td class="desktop-secondary">${esc(item.note || "—")}</td><td><button class="btn btn-sm" type="button" data-action="edit-supplier" data-supplier-id="${attr(item.id)}">Modifier</button></td></tr>`).join("")}</tbody></table></div>` : emptyState("Aucun fournisseur", "Ajoutez les conditions utiles à la préparation des commandes.");
+    }
+
+    function renderJournal() {
+      document.getElementById("journal-caption").textContent = plural(state.journal.length, "événement");
+      document.getElementById("journal-table").innerHTML = state.journal.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Module</th><th>Détail</th><th>Statut</th></tr></thead><tbody>${state.journal.map(item => `<tr><td class="nowrap">${dateTime(item.at)}</td><td>${esc(item.user)}</td><td><strong>${esc(item.action)}</strong></td><td>${esc(item.module)}</td><td>${esc(item.detail)}</td><td>${item.status === "Succès" ? '<span class="badge badge-success">Succès</span>' : '<span class="badge badge-danger">Échec</span>'}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Journal vide", "Les actions importantes seront consignées ici.");
+    }
+
+    function renderSettings() {
+      const form = document.getElementById("settings-form");
+      form.elements.site.value = state.settings.site;
+      form.elements.horizonDays.value = state.settings.horizonDays;
+      form.elements.warningDays.value = state.settings.warningDays;
+      form.elements.author.value = state.settings.author;
+      document.querySelectorAll(".brand-sub").forEach(node => node.textContent = state.settings.site);
+    }
+
+    function emptyState(title, message) { return `<div class="empty"><div><div class="empty-mark">—</div><strong>${esc(title)}</strong><p>${esc(message)}</p></div></div>`; }
+    function normalizeKey(value) { return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+
+    function setView(name) {
+      const target = document.getElementById(`view-${name}`);
+      if (!target) return;
+      UI.view = name;
+      document.querySelectorAll(".view").forEach(view => view.classList.toggle("active", view === target));
+      document.querySelectorAll("[data-view]").forEach(button => button.setAttribute("aria-current", button.dataset.view === name ? "page" : "false"));
+      document.getElementById("page-heading").textContent = target.dataset.title || "AJI Réappro";
+      document.getElementById("page-subheading").textContent = target.dataset.subtitle || "";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (name === "propositions") renderProposals();
+      if (name === "articles") renderArticles();
+      if (name === "commandes") renderOrders();
+    }
+
+    function toast(title, message = "", type = "success") {
+      const region = document.getElementById("toasts");
+      const node = document.createElement("div");
+      node.className = `toast ${type}`;
+      node.innerHTML = `<div class="toast-mark">${type === "error" ? "!" : "✓"}</div><div><strong>${esc(title)}</strong><p>${esc(message)}</p></div>`;
+      region.appendChild(node);
+      setTimeout(() => node.remove(), 4500);
+    }
+
+    function openModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.add("open");
+      document.body.style.overflow = "hidden";
+      setTimeout(() => modal.querySelector("button, input, select")?.focus(), 30);
+    }
+
+    function closeModal(node) {
+      const backdrop = node?.closest?.(".modal-backdrop") || document.querySelector(".modal-backdrop.open");
+      if (backdrop) backdrop.classList.remove("open");
+      if (!document.querySelector(".modal-backdrop.open")) document.body.style.overflow = "";
+    }
+
+    function openImport() {
+      UI.import = { step: 1, file: null, rows: [], valid: [], errors: [], headers: [], mode: "replace" };
+      renderImport();
+      openModal("import-modal");
+    }
+
+    function renderImport() {
+      const content = document.getElementById("import-content");
+      const foot = document.getElementById("import-foot");
+      document.querySelectorAll("#import-modal .step").forEach((step, index) => step.classList.toggle("active", index < UI.import.step));
+      if (UI.import.step === 1) {
+        content.innerHTML = `<div class="dropzone" id="dropzone"><div><div class="drop-mark">↑</div><strong>Déposez votre export stock</strong><p>CSV (séparateur point-virgule ou virgule), JSON de sauvegarde ou XLSX simple. La première feuille et la première ligne d’en-têtes seront utilisées.</p><label class="btn btn-yellow" for="import-file">Choisir un fichier</label><input class="sr-only" id="import-file" type="file" accept=".csv,.json,.xlsx,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div></div><p class="help">Colonnes minimales : code et désignation. Recommandées : fournisseur, stock, mini, maxi, ventes30, enCommande, délai, colisage et prixAchat.</p>`;
+        foot.innerHTML = `<button class="btn" type="button" data-close-modal>Annuler</button>`;
+        bindDropzone();
+      } else if (UI.import.step === 2) {
+        const preview = UI.import.valid.slice(0, 8);
+        content.innerHTML = `<div class="import-summary"><div class="import-stat"><span>Fichier</span><strong style="font-size:12px">${esc(UI.import.file?.name || "—")}</strong></div><div class="import-stat"><span>Lignes valides</span><strong>${number(UI.import.valid.length)}</strong></div><div class="import-stat"><span>Anomalies</span><strong>${number(UI.import.errors.length)}</strong></div></div><div class="field" style="margin-bottom:14px"><label>Mode d’import</label><select class="select" id="import-mode"><option value="replace">Remplacer le référentiel actuel</option><option value="update">Mettre à jour / ajouter par code</option></select><p class="help">Une copie de retour arrière sera enregistrée localement avant validation.</p></div>${preview.length ? `<div class="table-wrap"><table><thead><tr><th>Code</th><th>Désignation</th><th>Fournisseur</th><th>Stock</th><th>Mini / Maxi</th><th>Ventes 30 j</th></tr></thead><tbody>${preview.map(item => `<tr><td>${esc(item.code)}</td><td>${esc(item.designation)}</td><td>${esc(item.supplier)}</td><td class="num">${number(item.stock,2)}</td><td class="num">${number(item.min,1)} / ${number(item.max,1)}</td><td class="num">${number(item.sales30,1)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Aucune ligne valide", "Corrigez le fichier puis recommencez l’import.")}${UI.import.errors.length ? `<details style="margin-top:13px"><summary><strong>Afficher les anomalies (${UI.import.errors.length})</strong></summary><ul>${UI.import.errors.slice(0,30).map(error => `<li class="error-text">${esc(error)}</li>`).join("")}</ul></details>` : ""}`;
+        document.getElementById("import-mode").value = UI.import.mode;
+        foot.innerHTML = `<button class="btn" type="button" data-action="import-back">Retour</button><button class="btn btn-yellow" type="button" data-action="commit-import" ${UI.import.valid.length ? "" : "disabled"}>Valider l’import</button>`;
+      } else {
+        content.innerHTML = `<div class="empty"><div><div class="empty-mark" style="background:var(--green-bg);color:var(--green)">✓</div><strong>Import terminé</strong><p>${plural(UI.import.valid.length, "article")} intégré. Les propositions ont été recalculées et une copie de retour arrière a été conservée localement.</p></div></div>`;
+        foot.innerHTML = `<button class="btn btn-yellow" type="button" data-action="finish-import">Ouvrir le cockpit</button>`;
+      }
+    }
+
+    function bindDropzone() {
+      const zone = document.getElementById("dropzone");
+      const input = document.getElementById("import-file");
+      input.addEventListener("change", () => input.files[0] && processImportFile(input.files[0]));
+      ["dragenter", "dragover"].forEach(type => zone.addEventListener(type, event => { event.preventDefault(); zone.classList.add("drag"); }));
+      ["dragleave", "drop"].forEach(type => zone.addEventListener(type, event => { event.preventDefault(); zone.classList.remove("drag"); }));
+      zone.addEventListener("drop", event => event.dataTransfer.files[0] && processImportFile(event.dataTransfer.files[0]));
+    }
+
+    async function processImportFile(file) {
+      try {
+        if (file.size > 25 * 1024 * 1024) throw new Error("Le fichier dépasse 25 Mo");
+        const rows = await parseImportFile(file);
+        const result = validateImportRows(rows);
+        UI.import = { ...UI.import, step: 2, file, rows, ...result };
+        renderImport();
+      } catch (error) {
+        logAction("Import refusé", "Données", `${file.name} : ${error.message}`, "Échec");
+        queueSave();
+        toast("Import impossible", error.message, "error");
+      }
+    }
+
+    async function parseImportFile(file) {
+      const extension = file.name.split(".").pop().toLowerCase();
+      if (extension === "json") {
+        const parsed = JSON.parse(await file.text());
+        const rows = Array.isArray(parsed) ? parsed : parsed.articles;
+        if (!Array.isArray(rows)) throw new Error("Le JSON ne contient pas de tableau articles");
+        return rows;
+      }
+      if (extension === "csv") return parseCsv(await file.text());
+      if (extension === "xlsx") return parseXlsx(await file.arrayBuffer());
+      throw new Error("Format non pris en charge. Utilisez CSV, JSON ou XLSX.");
+    }
+
+    function parseCsv(text) {
+      const clean = text.replace(/^\uFEFF/, "");
+      const firstLine = clean.split(/\r?\n/, 1)[0] || "";
+      const delimiter = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ";" : ",";
+      const rows = []; let row = []; let cell = ""; let quoted = false;
+      for (let index = 0; index < clean.length; index += 1) {
+        const char = clean[index];
+        if (quoted) {
+          if (char === '"' && clean[index + 1] === '"') { cell += '"'; index += 1; }
+          else if (char === '"') quoted = false;
+          else cell += char;
+        } else if (char === '"') quoted = true;
+        else if (char === delimiter) { row.push(cell); cell = ""; }
+        else if (char === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
+        else cell += char;
+      }
+      if (cell.length || row.length) { row.push(cell); rows.push(row); }
+      const headers = (rows.shift() || []).map(header => cleanText(header));
+      if (!headers.length) throw new Error("Le CSV ne contient pas d’en-têtes");
+      return rows.filter(values => values.some(value => cleanText(value))).map(values => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));
+    }
+
+    async function parseXlsx(buffer) {
+      const files = await unzip(buffer);
+      const decoder = new TextDecoder("utf-8");
+      const parser = new DOMParser();
+      const shared = [];
+      if (files["xl/sharedStrings.xml"]) {
+        const doc = parser.parseFromString(decoder.decode(files["xl/sharedStrings.xml"]), "application/xml");
+        doc.querySelectorAll("si").forEach(node => shared.push([...node.querySelectorAll("t")].map(text => text.textContent).join("")));
+      }
+      let sheetPath = "xl/worksheets/sheet1.xml";
+      if (!files[sheetPath]) sheetPath = Object.keys(files).find(name => /^xl\/worksheets\/sheet\d+\.xml$/i.test(name));
+      if (!sheetPath) throw new Error("Aucune feuille lisible dans le fichier XLSX");
+      const doc = parser.parseFromString(decoder.decode(files[sheetPath]), "application/xml");
+      if (doc.querySelector("parsererror")) throw new Error("Feuille XLSX invalide");
+      const matrix = [...doc.querySelectorAll("sheetData > row")].map(rowNode => {
+        const row = [];
+        rowNode.querySelectorAll(":scope > c").forEach(cellNode => {
+          const reference = cellNode.getAttribute("r") || "A1";
+          const index = columnIndex(reference.replace(/\d/g, ""));
+          const type = cellNode.getAttribute("t");
+          let value = "";
+          if (type === "inlineStr") value = [...cellNode.querySelectorAll("is t")].map(node => node.textContent).join("");
+          else {
+            const raw = cellNode.querySelector("v")?.textContent ?? "";
+            value = type === "s" ? (shared[Number(raw)] ?? "") : raw;
+          }
+          row[index] = value;
+        });
+        return row;
+      }).filter(row => row.some(value => cleanText(value)));
+      const headers = (matrix.shift() || []).map(value => cleanText(value));
+      if (!headers.length) throw new Error("La première ligne XLSX doit contenir les en-têtes");
+      return matrix.map(values => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));
+    }
+
+    function columnIndex(letters) {
+      return letters.toUpperCase().split("").reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1;
+    }
+
+    async function unzip(buffer) {
+      const view = new DataView(buffer);
+      let eocd = -1;
+      for (let index = Math.max(0, view.byteLength - 65557); index <= view.byteLength - 22; index += 1) {
+        if (view.getUint32(index, true) === 0x06054b50) eocd = index;
+      }
+      if (eocd < 0) throw new Error("Archive XLSX invalide");
+      const entries = view.getUint16(eocd + 10, true);
+      let offset = view.getUint32(eocd + 16, true);
+      const files = {};
+      const decoder = new TextDecoder("utf-8");
+      for (let count = 0; count < entries; count += 1) {
+        if (view.getUint32(offset, true) !== 0x02014b50) throw new Error("Répertoire XLSX endommagé");
+        const method = view.getUint16(offset + 10, true);
+        const compressedSize = view.getUint32(offset + 20, true);
+        const nameLength = view.getUint16(offset + 28, true);
+        const extraLength = view.getUint16(offset + 30, true);
+        const commentLength = view.getUint16(offset + 32, true);
+        const localOffset = view.getUint32(offset + 42, true);
+        const name = decoder.decode(new Uint8Array(buffer, offset + 46, nameLength));
+        if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error("Entrée XLSX invalide");
+        const localNameLength = view.getUint16(localOffset + 26, true);
+        const localExtraLength = view.getUint16(localOffset + 28, true);
+        const start = localOffset + 30 + localNameLength + localExtraLength;
+        const compressed = new Uint8Array(buffer.slice(start, start + compressedSize));
+        if (method === 0) files[name] = compressed;
+        else if (method === 8) {
+          if (!("DecompressionStream" in window)) throw new Error("Ce navigateur ne peut pas décompresser le XLSX. Exportez-le en CSV.");
+          const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+          files[name] = new Uint8Array(await new Response(stream).arrayBuffer());
+        }
+        offset += 46 + nameLength + extraLength + commentLength;
+      }
+      return files;
+    }
+
+    function validateImportRows(rows) {
+      if (!Array.isArray(rows) || !rows.length) return { valid: [], errors: ["Le fichier ne contient aucune ligne de données"], headers: [] };
+      const aliases = {
+        code: ["code", "code article", "codearticle", "reference", "ref", "sku"],
+        designation: ["designation", "libelle", "article", "label", "description"],
+        family: ["famille", "family", "famille article"], supplier: ["fournisseur", "supplier", "fournisseur principal"],
+        stock: ["stock", "stock reel", "stock physique", "quantite stock"], min: ["min", "mini", "minimum", "stock mini", "stockmini"],
+        max: ["max", "maxi", "maximum", "stock maxi", "stockmaxi"], sales30: ["ventes30", "ventes 30", "ventes 30j", "conso30", "conso 30j", "sales30"],
+        openOrders: ["en commande", "encommande", "commandes", "qte commandee", "openorders"], leadTime: ["delai", "delai jours", "leadtime"],
+        pack: ["colisage", "conditionnement", "pack", "multiple commande"], price: ["prix", "prix achat", "prixachat", "pa", "price"],
+        location: ["localisation", "emplacement", "adresse", "location"]
+      };
+      const originalHeaders = Object.keys(rows[0] || {});
+      const headerMap = new Map(originalHeaders.map(header => [normalizeKey(header).replace(/\s/g, ""), header]));
+      const resolved = {};
+      Object.entries(aliases).forEach(([field, list]) => {
+        const found = list.map(alias => headerMap.get(normalizeKey(alias).replace(/\s/g, ""))).find(Boolean);
+        if (found) resolved[field] = found;
+      });
+      if (!resolved.code || !resolved.designation) throw new Error("Colonnes obligatoires introuvables : code et désignation");
+      const seen = new Set(); const valid = []; const errors = [];
+      rows.forEach((row, index) => {
+        const mapped = Object.fromEntries(Object.entries(resolved).map(([field, header]) => [field, row[header]]));
+        const article = normalizeArticle(mapped);
+        const line = index + 2;
+        if (!article.code) { errors.push(`Ligne ${line} : code manquant`); return; }
+        if (!article.designation) { errors.push(`Ligne ${line} (${article.code}) : désignation manquante`); return; }
+        if (seen.has(article.code)) { errors.push(`Ligne ${line} : code en double ${article.code}`); return; }
+        if (article.max > 0 && article.min > article.max) { errors.push(`Ligne ${line} (${article.code}) : mini supérieur au maxi`); return; }
+        seen.add(article.code); valid.push(article);
+      });
+      return { valid, errors, headers: originalHeaders };
+    }
+
+    function commitImport() {
+      const mode = document.getElementById("import-mode")?.value || UI.import.mode;
+      UI.import.mode = mode;
+      state.rollback = { at: new Date().toISOString(), articles: state.articles, suppliers: state.suppliers };
+      if (mode === "replace") state.articles = UI.import.valid;
+      else {
+        const map = new Map(state.articles.map(item => [item.code, item]));
+        UI.import.valid.forEach(item => map.set(item.code, item));
+        state.articles = [...map.values()];
+      }
+      const known = new Set(state.suppliers.map(item => item.name));
+      state.articles.forEach(article => {
+        if (article.supplier && !known.has(article.supplier)) {
+          state.suppliers.push(normalizeSupplier({ name: article.supplier, leadTime: article.leadTime }));
+          known.add(article.supplier);
+        }
+      });
+      state.demo = false; state.selection = {}; state.proposalOverrides = {};
+      logAction("Import validé", "Articles", `${UI.import.file?.name || "Fichier"} · ${UI.import.valid.length} lignes · mode ${mode}`);
+      queueSave(); renderAll();
+      UI.import.step = 3; renderImport();
+    }
+
+    function createOrders() {
+      const selected = proposals().filter(item => state.selection[item.code]);
+      if (!selected.length) return;
+      const grouped = selected.reduce((acc, item) => { (acc[item.supplier] ||= []).push(item); return acc; }, {});
+      Object.entries(grouped).forEach(([supplier, items], index) => {
+        const id = `BC-${new Date().toISOString().slice(0,10).replace(/-/g, "")}-${String(state.orders.length + index + 1).padStart(3, "0")}`;
+        const order = { id, supplier, createdAt: new Date().toISOString(), status: "Brouillon", user: state.settings.author, lines: items.map(item => ({ code: item.code, designation: item.designation, qty: item.orderQty, price: item.price, amount: item.orderQty * item.price })) };
+        state.orders.unshift(order);
+        items.forEach(item => {
+          const article = state.articles.find(row => row.code === item.code);
+          if (article) article.openOrders += item.orderQty;
+          delete state.selection[item.code]; delete state.proposalOverrides[item.code];
+        });
+        logAction("Brouillon créé", "Commandes", `${id} · ${supplier} · ${items.length} lignes · ${euro(sum(order.lines, line => line.amount))}`);
+      });
+      queueSave(); renderAll(); setView("commandes"); toast("Brouillons créés", `${plural(Object.keys(grouped).length, "commande")} à valider manuellement.`);
+    }
+
+    function validateOrder(id) {
+      const order = state.orders.find(item => item.id === id);
+      if (!order || order.status !== "Brouillon") return;
+      order.status = "Validée";
+      logAction("Commande validée", "Commandes", `${order.id} · ${order.supplier}`);
+      queueSave(); renderAll(); toast("Commande validée", "Le statut est validé, mais aucun envoi automatique n’a été effectué.");
+    }
+
+    function cancelOrder(id) {
+      const order = state.orders.find(item => item.id === id);
+      if (!order || order.status === "Annulée") return;
+      if (!window.confirm(`Annuler ${order.id} et remettre ses quantités dans le calcul ?`)) return;
+      order.lines.forEach(line => {
+        const article = state.articles.find(item => item.code === line.code);
+        if (article) article.openOrders = Math.max(0, article.openOrders - line.qty);
+      });
+      order.status = "Annulée";
+      logAction("Commande annulée", "Commandes", `${order.id} · quantités remises dans le calcul`);
+      queueSave(); renderAll(); toast("Commande annulée", order.id);
+    }
+
+    function openArticleEditor(article = null) {
+      UI.edit = { type: "article", originalCode: article?.code || null };
+      document.getElementById("edit-title").textContent = article ? "Modifier l’article" : "Ajouter un article";
+      document.getElementById("edit-subtitle").textContent = "Stock et paramètres utilisés dans les propositions";
+      const item = article || normalizeArticle({ supplier: "NON RENSEIGNÉ", leadTime: 5, pack: 1 });
+      document.getElementById("edit-content").innerHTML = `<div class="form-grid">
+        ${fieldHtml("Code article", "code", item.code, { required: true })}${fieldHtml("Désignation", "designation", item.designation, { required: true })}
+        ${fieldHtml("Famille", "family", item.family)}${fieldHtml("Fournisseur", "supplier", item.supplier, { required: true })}
+        ${fieldHtml("Stock actuel", "stock", item.stock, { type: "number", min: 0, step: "any", required: true })}${fieldHtml("En commande", "openOrders", item.openOrders, { type: "number", min: 0, step: "any" })}
+        ${fieldHtml("Stock mini", "min", item.min, { type: "number", min: 0, step: "any" })}${fieldHtml("Stock maxi", "max", item.max, { type: "number", min: 0, step: "any" })}
+        ${fieldHtml("Ventes 30 jours", "sales30", item.sales30, { type: "number", min: 0, step: "any" })}${fieldHtml("Délai (jours)", "leadTime", item.leadTime, { type: "number", min: 1, step: 1 })}
+        ${fieldHtml("Colisage / multiple", "pack", item.pack, { type: "number", min: 0.001, step: "any" })}${fieldHtml("Prix d’achat unitaire (€)", "price", item.price, { type: "number", min: 0, step: "any" })}
+        <div class="field wide"><label for="edit-location">Localisation</label><input class="input" id="edit-location" name="location" value="${attr(item.location)}" maxlength="80" placeholder="XX-XX-XX"></div>
+      </div>`;
+      openModal("edit-modal");
+    }
+
+    function openSupplierEditor(supplier = null) {
+      UI.edit = { type: "supplier", originalId: supplier?.id || null };
+      document.getElementById("edit-title").textContent = supplier ? "Modifier le fournisseur" : "Ajouter un fournisseur";
+      document.getElementById("edit-subtitle").textContent = "Conditions indicatives à contrôler avant commande";
+      const item = supplier || normalizeSupplier({ leadTime: 5 });
+      document.getElementById("edit-content").innerHTML = `<div class="form-grid">
+        ${fieldHtml("Nom fournisseur", "name", item.name, { required: true })}${fieldHtml("Email commande", "email", item.email, { type: "email" })}
+        ${fieldHtml("Contact", "contact", item.contact)}${fieldHtml("Franco (€)", "franco", item.franco, { type: "number", min: 0, step: "any" })}
+        ${fieldHtml("Délai habituel (jours)", "leadTime", item.leadTime, { type: "number", min: 1, step: 1 })}
+        <div class="field wide"><label for="edit-note">Commentaire</label><textarea class="textarea" id="edit-note" name="note" maxlength="500">${esc(item.note)}</textarea></div>
+      </div>`;
+      openModal("edit-modal");
+    }
+
+    function fieldHtml(label, name, value, options = {}) {
+      return `<div class="field"><label for="edit-${attr(name)}">${esc(label)}</label><input class="input" id="edit-${attr(name)}" name="${attr(name)}" type="${attr(options.type || "text")}" value="${attr(value)}" ${options.required ? "required" : ""} ${options.min !== undefined ? `min="${attr(options.min)}"` : ""} ${options.step !== undefined ? `step="${attr(options.step)}"` : ""} maxlength="${options.type === "number" ? "40" : "160"}"></div>`;
+    }
+
+    function saveEdit(form) {
+      const data = Object.fromEntries(new FormData(form));
+      if (UI.edit?.type === "article") {
+        const item = normalizeArticle(data);
+        if (!item.code || !item.designation) return toast("Champs obligatoires", "Le code et la désignation sont requis.", "error");
+        if (item.max > 0 && item.min > item.max) return toast("Valeurs incohérentes", "Le stock mini ne peut pas dépasser le maxi.", "error");
+        const duplicate = state.articles.some(article => article.code === item.code && article.code !== UI.edit.originalCode);
+        if (duplicate) return toast("Code déjà utilisé", item.code, "error");
+        const index = state.articles.findIndex(article => article.code === UI.edit.originalCode);
+        if (index >= 0) state.articles[index] = item; else state.articles.push(item);
+        if (!state.suppliers.some(supplier => supplier.name === item.supplier)) state.suppliers.push(normalizeSupplier({ name: item.supplier, leadTime: item.leadTime }));
+        logAction(index >= 0 ? "Article modifié" : "Article ajouté", "Articles", `${item.code} · ${item.designation}`);
+      } else if (UI.edit?.type === "supplier") {
+        const item = normalizeSupplier(data);
+        if (!item.name) return toast("Nom obligatoire", "Renseignez le fournisseur.", "error");
+        const index = state.suppliers.findIndex(supplier => supplier.id === UI.edit.originalId);
+        if (index >= 0) { item.id = state.suppliers[index].id; state.suppliers[index] = item; } else state.suppliers.push(item);
+        logAction(index >= 0 ? "Fournisseur modifié" : "Fournisseur ajouté", "Fournisseurs", item.name);
+      }
+      queueSave(); renderAll(); closeModal(form); toast("Enregistrement effectué", "Les propositions ont été recalculées.");
+    }
+
+    function csvCell(value) {
+      let text = String(value ?? "");
+      if (/^[=+\-@]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    }
+
+    function downloadCsv(filename, headers, rows) {
+      const content = [headers, ...rows].map(row => row.map(csvCell).join(";")).join("\r\n");
+      downloadBlob(filename, new Blob(["\uFEFF", content], { type: "text/csv;charset=utf-8" }));
+    }
+
+    function downloadBlob(filename, blob) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function backup() {
+      const safeState = { ...state, rollback: null };
+      const filename = `aji-reappro-sauvegarde-${new Date().toISOString().slice(0,10)}.json`;
+      downloadBlob(filename, new Blob([JSON.stringify(safeState, null, 2)], { type: "application/json" }));
+      logAction("Sauvegarde exportée", "Sauvegarde", filename); queueSave(); renderJournal();
+      toast("Sauvegarde téléchargée", filename);
+    }
+
+    function exportArticles() {
+      downloadCsv("aji-reappro-articles.csv", ["CodeArticle", "Designation", "Famille", "Fournisseur", "Stock", "StockMini", "StockMaxi", "Ventes30J", "EnCommande", "DelaiJours", "Colisage", "PrixAchat", "Localisation"], state.articles.map(item => [item.code, item.designation, item.family, item.supplier, item.stock, item.min, item.max, item.sales30, item.openOrders, item.leadTime, item.pack, item.price, item.location]));
+      logAction("Export CSV", "Articles", `${state.articles.length} lignes`); queueSave(); toast("Export prêt", "Le CSV UTF-8 peut être ouvert dans Excel.");
+    }
+
+    function exportOrders(orderId = null) {
+      const orders = orderId ? state.orders.filter(order => order.id === orderId) : state.orders;
+      if (!orders.length) return toast("Aucune commande", "Créez d’abord un brouillon.", "error");
+      const rows = orders.flatMap(order => order.lines.map(line => [order.id, order.createdAt, order.status, order.supplier, line.code, line.designation, line.qty, line.price, line.amount]));
+      const filename = orderId ? `${orderId}.csv` : "aji-reappro-commandes.csv";
+      downloadCsv(filename, ["Commande", "Date", "Statut", "Fournisseur", "CodeArticle", "Designation", "Quantite", "PrixUnitaire", "Montant"], rows);
+      logAction("Export CSV", "Commandes", `${filename} · ${rows.length} lignes`); queueSave(); toast("Export commande prêt", filename);
+    }
+
+    function exportJournal() {
+      downloadCsv("aji-reappro-journal.csv", ["Date", "Utilisateur", "Action", "Module", "Detail", "Statut"], state.journal.map(item => [item.at, item.user, item.action, item.module, item.detail, item.status]));
+      toast("Journal exporté", `${state.journal.length} événements`);
+    }
+
+    async function restoreFile(file) {
+      try {
+        if (file.size > 25 * 1024 * 1024) throw new Error("Le fichier dépasse 25 Mo");
+        const incoming = normalizeState(JSON.parse(await file.text()));
+        if (!window.confirm(`Restaurer ${incoming.articles.length} articles et remplacer les données locales actuelles ?`)) return;
+        const previous = state;
+        state = incoming;
+        state.rollback = { at: new Date().toISOString(), articles: previous.articles, suppliers: previous.suppliers };
+        logAction("Restauration JSON", "Sauvegarde", `${file.name} · ${state.articles.length} articles`);
+        queueSave(); renderAll(); setView("cockpit"); toast("Restauration terminée", file.name);
+      } catch (error) {
+        toast("Restauration impossible", error.message, "error");
+      } finally {
+        document.getElementById("restore-file").value = "";
+      }
+    }
+
+    async function resetDemo() {
+      if (!window.confirm("Réinitialiser toutes les données locales avec le jeu de démonstration ?")) return;
+      state = createDemoState();
+      logAction("Réinitialisation", "Application", "Jeu de démonstration restauré");
+      queueSave(); renderAll(); setView("cockpit"); toast("Démonstration réinitialisée");
+    }
+
+    function bindEvents() {
+      document.addEventListener("click", event => {
+        const viewButton = event.target.closest("[data-view]");
+        if (viewButton) { setView(viewButton.dataset.view); return; }
+        const close = event.target.closest("[data-close-modal]");
+        if (close) { closeModal(close); return; }
+        const priority = event.target.closest("[data-priority-filter]");
+        if (priority) { UI.priorityFilter = priority.dataset.priorityFilter; renderProposals(); return; }
+        const actionButton = event.target.closest("[data-action]");
+        if (!actionButton) return;
+        const action = actionButton.dataset.action;
+        if (action === "open-import") openImport();
+        else if (action === "backup") backup();
+        else if (action === "select-visible") { filteredProposals().forEach(item => state.selection[item.code] = true); queueSave(); renderProposals(); }
+        else if (action === "clear-selection") { state.selection = {}; queueSave(); renderProposals(); }
+        else if (action === "create-orders") createOrders();
+        else if (action === "export-orders") exportOrders();
+        else if (action === "export-order") exportOrders(actionButton.dataset.orderId);
+        else if (action === "validate-order") validateOrder(actionButton.dataset.orderId);
+        else if (action === "cancel-order") cancelOrder(actionButton.dataset.orderId);
+        else if (action === "export-articles") exportArticles();
+        else if (action === "export-journal") exportJournal();
+        else if (action === "new-article") openArticleEditor();
+        else if (action === "edit-article") openArticleEditor(state.articles.find(item => item.code === actionButton.dataset.code));
+        else if (action === "new-supplier") openSupplierEditor();
+        else if (action === "edit-supplier") openSupplierEditor(state.suppliers.find(item => item.id === actionButton.dataset.supplierId));
+        else if (action === "reset-demo") resetDemo();
+        else if (action === "import-back") { UI.import.step = 1; renderImport(); }
+        else if (action === "commit-import") commitImport();
+        else if (action === "finish-import") { closeModal(actionButton); setView("cockpit"); }
+      });
+
+      document.addEventListener("input", event => {
+        if (event.target.id === "proposal-search") { UI.proposalSearch = event.target.value; renderProposals(); }
+        else if (event.target.id === "proposal-min") { UI.proposalMin = nonNegative(event.target.value); renderProposals(); }
+        else if (event.target.id === "article-search") { UI.articleSearch = event.target.value; renderArticles(); }
+        else if (event.target.matches("[data-qty-code]")) {
+          const code = event.target.dataset.qtyCode;
+          state.proposalOverrides[code] = nonNegative(event.target.value);
+          if (state.selection[code]) state.selection[code] = true;
+          queueSave();
+          const item = proposals().find(row => row.code === code);
+          const row = event.target.closest("tr");
+          if (item && row) row.querySelector("td:last-child strong").textContent = euro(item.amount);
+          updateSelectionBar();
+        }
+      });
+
+      document.addEventListener("change", event => {
+        if (event.target.id === "proposal-supplier") { UI.proposalSupplier = event.target.value; renderProposals(); }
+        else if (event.target.id === "article-status") { UI.articleStatus = event.target.value; renderArticles(); }
+        else if (event.target.id === "import-mode") UI.import.mode = event.target.value;
+        else if (event.target.matches("[data-select-code]")) {
+          const code = event.target.dataset.selectCode;
+          if (event.target.checked) state.selection[code] = true; else delete state.selection[code];
+          queueSave(); renderProposals();
+        } else if (event.target.id === "restore-file" && event.target.files[0]) restoreFile(event.target.files[0]);
+      });
+
+      document.getElementById("settings-form").addEventListener("submit", event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(event.currentTarget));
+        state.settings = { site: cleanText(data.site), horizonDays: Math.max(1, Math.min(365, toNumber(data.horizonDays))), warningDays: Math.max(1, Math.min(365, toNumber(data.warningDays))), author: cleanText(data.author) || "Utilisateur local" };
+        logAction("Paramètres modifiés", "Configuration", `Horizon ${state.settings.horizonDays} j · surveillance ${state.settings.warningDays} j`);
+        queueSave(); renderAll(); toast("Paramètres enregistrés", "Les propositions ont été recalculées.");
+      });
+      document.getElementById("edit-form").addEventListener("submit", event => { event.preventDefault(); saveEdit(event.currentTarget); });
+      document.addEventListener("keydown", event => { if (event.key === "Escape") closeModal(); });
+      document.querySelectorAll(".modal-backdrop").forEach(backdrop => backdrop.addEventListener("mousedown", event => { if (event.target === backdrop) closeModal(backdrop); }));
+    }
+
+    async function init() {
+      bindEvents();
+      try {
+        UI.db = await openDb();
+        const saved = await dbGet(DB_KEY);
+        if (saved) state = normalizeState(saved);
+        else await dbPut(DB_KEY, state);
+      } catch (error) {
+        toast("Mode mémoire temporaire", "La sauvegarde IndexedDB n’est pas disponible sur ce navigateur.", "error");
+      }
+      renderAll(); setView("cockpit");
+      document.getElementById("save-status").textContent = UI.db ? "Sauvegarde locale active" : "Mémoire temporaire";
+      document.getElementById("side-save").textContent = UI.db ? "IndexedDB active" : "Non persisté";
+      window.__APP_READY__ = true;
+    }
+
+    const TEST_API = {
+      createDemoState,
+      normalizeArticle,
+      parseCsv,
+      validateImportRows,
+      csvCell,
+      compute(article, settings = {}) {
+        const previous = state;
+        state = { ...createDemoState(), settings: { ...createDemoState().settings, ...settings }, articles: [] };
+        const result = computeArticle(normalizeArticle(article));
+        state = previous;
+        return result;
+      }
+    };
+
+    if (typeof document !== "undefined") {
+      window.__AJI_REAPPRO_API__ = TEST_API;
+      init();
+    } else {
+      globalThis.__AJI_REAPPRO_API__ = TEST_API;
+    }
+  </script>
+</body>
+</html>
